@@ -31,6 +31,17 @@ docker compose restart hermes
 
 Do not post unredacted logs or resolved `docker compose config` output publicly.
 
+## Model
+
+Both the default gateway and the WhatsApp LifeOS profile use `qwen3.5-27b-lifeos`, built from `models/Modelfile.lifeos`. Compose mounts this file at `/Modelfile` in Ollama. After editing it, rebuild explicitly:
+
+```powershell
+docker compose exec ollama ollama create qwen3.5-27b-lifeos -f /Modelfile
+docker compose restart hermes
+```
+
+The old general-purpose model tag may remain in the private Ollama volume for rollback; deleting its former Modelfile from this repository does not remove model weights.
+
 ## How journals are saved
 
 ```text

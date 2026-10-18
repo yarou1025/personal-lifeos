@@ -21,7 +21,6 @@
 !/examples/journal.md
 !/models/
 /models/*
-!/models/Modelfile.hermes
 !/models/Modelfile.lifeos
 !/profile/
 /profile/*

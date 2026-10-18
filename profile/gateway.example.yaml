@@ -1,7 +1,7 @@
 # TEMPLATE ONLY: actual current config is ignored local/gateway.yaml.
 _config_version: 34
 model:
-  default: qwen3.5-27b-hermes
+  default: qwen3.5-27b-lifeos
   provider: custom
   base_url: http://ollama:11434/v1
   api_key: no-key

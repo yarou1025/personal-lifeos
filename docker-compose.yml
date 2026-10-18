@@ -9,7 +9,7 @@ services:
       - "${BIND_ADDRESS:-127.0.0.1}:11434:11434"
     volumes:
       - ollama_data:/root/.ollama
-      - ./models/Modelfile.hermes:/Modelfile:ro
+      - ./models/Modelfile.lifeos:/Modelfile:ro
     environment:
       OLLAMA_HOST: 0.0.0.0
       OLLAMA_KEEP_ALIVE: 24h
