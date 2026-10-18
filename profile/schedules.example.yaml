@@ -1,0 +1,34 @@
+# Reviewed job definitions, NOT a Hermes cron database/import file.
+# The live scheduler owns IDs, delivery targets, run history, and next-run state.
+# Private complete snapshots live in ignored local/*jobs.snapshot.json.
+# Keep existing live jobs during migration; do not blindly import duplicates.
+# These are the EXISTING cron expressions, not a new timezone conversion.
+# Their original UTC intent means local wall-clock times shift with DST;
+# verify Hermes next-run display before changing scheduling behavior.
+jobs:
+  - name: LifeOS Morning Brief
+    enabled: true
+    cron: "0 6 * * *"
+    steps:
+      - Run python /opt/data/profiles/lifeos/lifeos/bin/lifeos_state.py daily
+      - Run python /opt/data/profiles/lifeos/lifeos/bin/lifeos_state.py tasks
+      - On failure return a truthful short error; do not invent data
+      - Prepare a short Traditional Chinese plain-text brief using verified tasks
+      - Run python /opt/data/profiles/lifeos/lifeos/bin/lifeos_state.py mark-morning-sent
+      - Return the brief for scheduler delivery; do not also send it directly
+  - name: LifeOS Deterministic Nudge
+    enabled: true
+    cron: "30 8 * * *"
+    steps:
+      - Run python /opt/data/profiles/lifeos/lifeos/bin/lifeos_state.py should-nudge
+      - On error or false return exactly SILENT; do not increment or send
+      - If true run python /opt/data/profiles/lifeos/lifeos/bin/lifeos_state.py increment-nudge
+      - Return one short Traditional Chinese invitation for scheduler delivery
+  - name: LifeOS Sunday Weekly Review
+    enabled: true
+    cron: "0 18 * * 0"
+    steps:
+      - Read the last seven days of journal, raw archive, and notes under /opt/data/profiles/lifeos/lifeos
+      - Use user records only; assistant messages are not evidence
+      - If data is insufficient say so; never invent a review
+      - Return a Traditional Chinese plain-text review under 20 lines with optional next-week suggestions

@@ -1,0 +1,105 @@
+version: 2
+
+llm:
+  provider: ollama
+  model: qwen3.5-27b-lifeos:latest
+  # Hermes Agent rejects context_length < 64K at init.
+  default_context: 65536
+  long_task_context: 65536
+  max_output_tokens: 3072
+  keep_alive: 24h
+
+interaction:
+  primary_channel: whatsapp
+  message_batching:
+    enabled: true
+    debounce_seconds: 5
+    split_window_seconds: 10
+  proactive_messages:
+    morning_brief: true
+    evening_review: true
+    max_nudges_per_day: 1
+    require_checklist_reply: false
+
+storage:
+  root: "~/.hermes/lifeos"
+  database: "~/.hermes/lifeos/db/lifeos.db"
+  journal_dir: "~/.hermes/lifeos/journal"
+  audit_log: "~/.hermes/lifeos/audit/actions.jsonl"
+
+  # Keep cloud content remote by default.
+  google_cache:
+    enabled: true
+    path: "~/.hermes/lifeos/cache/google"
+    ttl_days: 7
+    max_size_mb: 2048
+
+  logs:
+    retention_days: 30
+    max_size_mb: 512
+
+  backups:
+    sqlite_backups: true
+    interval_days: 7
+    keep_copies: 4
+
+memory:
+  recent_messages: 12
+  retrieval:
+    engine: sqlite_fts5
+    max_results: 8
+    max_chars_per_result: 2500
+  inject_full_history: false
+  summarize_old_sessions: true
+
+google:
+  enabled: true
+
+  # The agent gets ONLY read tools.
+  read_profile:
+    token_file: "~/.hermes/google_read_token.json"
+    scopes:
+      - "https://www.googleapis.com/auth/drive.readonly"
+      - "https://www.googleapis.com/auth/calendar.events.readonly"
+      - "https://www.googleapis.com/auth/calendar.calendarlist.readonly"
+
+  # This credential must be invisible to the LLM/tool shell.
+  # Only the approval executor can access it.
+  calendar_write_profile:
+    token_file: "~/.hermes/google_calendar_write_token.json"
+    scopes:
+      - "https://www.googleapis.com/auth/calendar.events"
+
+permissions:
+  auto_allow:
+    - drive.search
+    - drive.read
+    - drive.metadata
+    - calendar.list
+    - calendar.freebusy
+    - journal.read
+    - journal.append
+    - task.local.create
+    - task.local.update
+
+  require_confirmation:
+    - calendar.create
+    - calendar.update
+    - calendar.delete
+
+  deny:
+    - drive.write
+    - drive.delete
+    - drive.share
+    - oauth.read_secret
+    - oauth.display_token
+
+approval:
+  enabled: true
+  timeout_minutes: 30
+  exact_confirmation_phrases:
+    - "同意"
+    - "確認"
+    - "approve"
+  bind_confirmation_to_action_id: true
+  write_audit_log: true

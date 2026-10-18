@@ -1,0 +1,74 @@
+# Existing installations can retain their project name/volume via ignored .env.
+name: ${COMPOSE_PROJECT_NAME:-lifeos-whatsapp}
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: hermes-ollama
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+      - ./models/Modelfile.hermes:/Modelfile:ro
+    environment:
+      OLLAMA_HOST: 0.0.0.0
+      OLLAMA_KEEP_ALIVE: 24h
+      OLLAMA_LOAD_TIMEOUT: 15m
+      OLLAMA_FLASH_ATTENTION: "1"
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      OLLAMA_VULKAN: "false"
+    gpus: all
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 10s
+      retries: 18
+      start_period: 20s
+  hermes:
+    image: nousresearch/hermes-agent:latest
+    container_name: hermes
+    restart: unless-stopped
+    depends_on:
+      ollama:
+        condition: service_healthy
+    command: gateway run
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:8642:8642"
+      - "${BIND_ADDRESS:-127.0.0.1}:9119:9119"
+    volumes:
+      - ${HERMES_HOME_HOST:?set HERMES_HOME_HOST in .env}:/opt/data
+      - ${WORKSPACE_HOST:?set WORKSPACE_HOST in .env}:/workspace
+      # Retained for compatibility with existing personal tooling. Broad access!
+      - ${PROJECTS_HOST:?set PROJECTS_HOST in .env}:/projects
+      - //var/run/docker.sock:/var/run/docker.sock
+      - ./:/lifeos-app:ro
+      # Preserve the installed CLI path referenced by skills and scheduled jobs.
+      - ./lifeos_state.py:/opt/data/profiles/lifeos/lifeos/bin/lifeos_state.py:ro
+    working_dir: /workspace
+    environment:
+      LIFEOS_LEGACY_ROOT: ${LIFEOS_LEGACY_ROOT:?set legacy private directory in .env}
+      HERMES_API_TIMEOUT: "1800"
+      DOCKER_HOST: unix:///var/run/docker.sock
+      HERMES_DASHBOARD: "1"
+      HERMES_DASHBOARD_HOST: 0.0.0.0
+      HERMES_DASHBOARD_PORT: "9119"
+      HERMES_WRITE_SAFE_ROOT: /opt/data:/workspace
+  lifeos-archive:
+    image: nousresearch/hermes-agent:latest
+    container_name: lifeos-archive
+    restart: unless-stopped
+    entrypoint: ["python"]
+    command: ["/app/archive_whatsapp.py", "--watch"]
+    volumes:
+      - ${HERMES_HOME_HOST:?set HERMES_HOME_HOST in .env}:/source:ro
+      - ${LIFEOS_DATA_HOST:?set LIFEOS_DATA_HOST in .env}:/lifeos
+      - ./:/app:ro
+    environment:
+      LIFEOS_CHAT_ID: ${LIFEOS_CHAT_ID:?set private chat ID in .env}
+      PYTHONUNBUFFERED: "1"
+    network_mode: none
+volumes:
+  ollama_data:
+    external: true
+    name: ${OLLAMA_VOLUME_NAME:?set existing Ollama volume in .env}

@@ -1,0 +1,32 @@
+timezone: Europe/Paris
+model:
+  default: qwen3.5-27b-lifeos
+  provider: custom
+  base_url: http://ollama:11434/v1
+  api_key: no-key
+  # Hermes Agent hard-floor is 64K; 16K is rejected at agent init.
+  # Keep LifeOS speed via short prompts + num_predict, not by lying under 64K.
+  context_length: 65536
+agent:
+  reasoning_effort: none
+terminal:
+  backend: local
+  cwd: /workspace
+  timeout: 600
+approvals:
+  destructive_slash_confirm: false
+command_allowlist:
+  - execute_code
+display:
+  busy_input_mode: queue
+  tool_progress: off
+  interim_assistant_messages: false
+onboarding:
+  seen:
+    busy_input_prompt: true
+_config_version: 34
+platform_toolsets:
+  cli:
+    - hermes-cli
+  whatsapp:
+    - hermes-whatsapp

@@ -1,0 +1,24 @@
+# TEMPLATE ONLY: actual current config is ignored local/gateway.yaml.
+_config_version: 34
+model:
+  default: qwen3.5-27b-hermes
+  provider: custom
+  base_url: http://ollama:11434/v1
+  api_key: no-key
+  context_length: 65536
+agent:
+  reasoning_effort: none
+terminal:
+  backend: local
+  cwd: /workspace
+  timeout: 600
+platform_toolsets:
+  cli: [hermes-cli]
+  whatsapp: [hermes-whatsapp]
+gateway:
+  multiplex_profiles: true
+  profile_routes:
+    - name: lifeos-whatsapp
+      platform: whatsapp
+      chat_id: REPLACE_LOCALLY_WITH_PRIVATE_CHAT_ID
+      profile: lifeos
