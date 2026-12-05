@@ -1,0 +1,127 @@
+name: lifeos-core
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lifeos
+      POSTGRES_USER: lifeos_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?configure core/.env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U lifeos_owner -d lifeos']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  schema:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://lifeos_owner:${POSTGRES_PASSWORD}@postgres/lifeos
+      LIFEOS_RUNTIME_PASSWORD: ${LIFEOS_RUNTIME_PASSWORD:?configure core/.env}
+    command: [alembic, upgrade, head]
+  api:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      schema:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://lifeos_app:${LIFEOS_RUNTIME_PASSWORD}@postgres/lifeos
+      LIFEOS_API_TOKEN: ${LIFEOS_API_TOKEN:?configure core/.env}
+      LIFEOS_TELEGRAM_CHAT_ID: ${LIFEOS_TELEGRAM_CHAT_ID:-0}
+      LIFEOS_OLLAMA_URL: ${LIFEOS_OLLAMA_URL:-http://host.docker.internal:11434}
+      LIFEOS_PROCESS_MODEL: ${LIFEOS_PROCESS_MODEL:-qwen3:4b}
+      LIFEOS_EMBED_MODEL: ${LIFEOS_EMBED_MODEL:-}
+    command: [uvicorn, api:app, --host, 0.0.0.0, --port, '8000']
+    ports:
+      - '127.0.0.1:8010:8000'
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, requests; requests.get('http://127.0.0.1:8000/health', headers={'Authorization': 'Bearer ' + os.environ['LIFEOS_API_TOKEN']}, timeout=3).raise_for_status()"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+  dashboard:
+    build: .
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      LIFEOS_API_URL: http://api:8000
+    command: [streamlit, run, dashboard.py, --server.address=0.0.0.0, --server.port=8501, --browser.gatherUsageStats=false]
+    ports:
+      - '127.0.0.1:8501:8501'
+  assistant:
+    build: .
+    restart: unless-stopped
+    profiles: [assistant]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      LIFEOS_API_URL: http://api:8000
+      LIFEOS_API_TOKEN: ${LIFEOS_API_TOKEN:?configure core/.env}
+      LIFEOS_TELEGRAM_CHAT_ID: ${LIFEOS_TELEGRAM_CHAT_ID:-0}
+      LIFEOS_AUTO_SUMMARIES: ${LIFEOS_AUTO_SUMMARIES:-false}
+      LIFEOS_OLLAMA_URL: ${LIFEOS_OLLAMA_URL:-http://host.docker.internal:11434}
+      LIFEOS_SUMMARY_MODEL: ${LIFEOS_SUMMARY_MODEL:-qwen3:4b}
+    volumes:
+      - type: bind
+        source: ${LIFEOS_HERMES_HOME:-./disabled-hermes-source}
+        target: /source
+        read_only: true
+        bind:
+          create_host_path: false
+    command: [python, assistant_worker.py]
+  knowledge:
+    build: .
+    restart: unless-stopped
+    profiles: [personal]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://lifeos_app:${LIFEOS_RUNTIME_PASSWORD}@postgres/lifeos
+      LIFEOS_OLLAMA_URL: ${LIFEOS_OLLAMA_URL:-http://host.docker.internal:11434}
+      LIFEOS_PROCESS_MODEL: ${LIFEOS_PROCESS_MODEL:-qwen3:4b}
+      LIFEOS_EMBED_MODEL: ${LIFEOS_EMBED_MODEL:-}
+      LIFEOS_TELEGRAM_CHAT_ID: ${LIFEOS_TELEGRAM_CHAT_ID:-0}
+      LIFEOS_CHAT_MODEL: ${LIFEOS_CHAT_MODEL:-qwen3.5-27b-lifeos}
+    command: [python, knowledge_worker.py]
+  telegram:
+    build: .
+    restart: unless-stopped
+    profiles: [telegram]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://lifeos_app:${LIFEOS_RUNTIME_PASSWORD}@postgres/lifeos
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      LIFEOS_TELEGRAM_CHAT_ID: ${LIFEOS_TELEGRAM_CHAT_ID:-0}
+      LIFEOS_OLLAMA_URL: ${LIFEOS_OLLAMA_URL:-http://host.docker.internal:11434}
+      LIFEOS_PROCESS_MODEL: ${LIFEOS_PROCESS_MODEL:-qwen3:4b}
+      LIFEOS_EMBED_MODEL: ${LIFEOS_EMBED_MODEL:-}
+    command: [python, telegram_bot.py]
+  migrate:
+    build: .
+    profiles: [tools]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://lifeos_owner:${POSTGRES_PASSWORD}@postgres/lifeos
+    volumes:
+      - ${LIFEOS_OLD_ROOT:?configure core/.env}:/old:ro
+      - ${LIFEOS_LEGACY_HOST:?configure core/.env}:/legacy:ro
+      - ${LIFEOS_MIGRATION_BACKUPS:?configure core/.env}:/backups
+    command: [python, migrate.py]
+volumes:
+  postgres_data:
