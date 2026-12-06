@@ -46,8 +46,8 @@ class GrowthDashboardTests(unittest.TestCase):
 
         with patch('requests.get', side_effect=fake_get), patch('requests.post', side_effect=fake_post):
             app = AppTest.from_file(str(Path(__file__).with_name('dashboard.py')), default_timeout=10).run()
+            next(r for r in app.radio if r.label == '資料').set_value('技能樹 / 目標表')
             app.text_input[0].set_value('fictional-token').run()
-            app.radio[0].set_value('技能樹 / 目標表').run()
             self.assertFalse(app.exception)
             self.assertEqual(writes, [])
             self.assertTrue(any('法文' in t.value for t in app.text))

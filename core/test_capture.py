@@ -164,6 +164,8 @@ def check_capture_database(runtime_connect):
             assert not conn.execute('SELECT 1 FROM knowledge_records WHERE message_id=%s', (ident,)).fetchone()
             assert not conn.execute('SELECT 1 FROM knowledge_reviews WHERE id=%s', (review['id'],)).fetchone()
         check_capture_http(owner)
+        from test_telegram import check_telegram_database
+        check_telegram_database(runtime_connect, owner)
         print('PASS: capture persistence, mode override, dedup, local dates, evidence invalidation, confirmation idempotency, expiry, purge, ownership, export, deletion, HTTP auth/validation')
 
 

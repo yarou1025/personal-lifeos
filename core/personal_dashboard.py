@@ -1,5 +1,6 @@
 """Traditional-Chinese management pages for the independent capture core."""
 from datetime import date
+import os
 import requests
 import streamlit as st
 
@@ -7,7 +8,8 @@ import streamlit as st
 def render_personal(base, headers):
     st.header('Personal LifeOS 知識管理')
     st.caption('原文、使用者確認內容、AI 萃取與關注主題摘要分開保存。統計僅代表記錄分布，不是真實生活時間分布。')
-    owner = st.number_input('已授權的 Telegram 私訊使用者 ID', min_value=1, step=1)
+    owner = st.number_input('已授權的 Telegram 私訊使用者 ID', min_value=1,
+                            value=max(1, int(os.environ.get('LIFEOS_TELEGRAM_CHAT_ID', '1'))), step=1)
     identity = {'user_id': owner, 'chat_id': owner}
 
     def api(method, path, payload=None, params=None):

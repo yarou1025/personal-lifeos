@@ -8,12 +8,12 @@ st.set_page_config(page_title='LifeOS', layout='wide')
 st.title('LifeOS — 日記與時間紀錄')
 st.caption('日記、討論摘要、時間規劃與實際紀錄分開保存；未記錄的時間不等於浪費時間。')
 token = st.sidebar.text_input('LifeOS API token', type='password')
+view = st.sidebar.radio('資料', ['Personal LifeOS', '日記', '技能樹 / 目標表', '照片附件', '討論摘要', '時間紀錄 / 規劃', '原始訊息 / 舊文件'])
 if not token:
     st.info('請輸入本機 core/.env 內的 LIFEOS_API_TOKEN。')
     st.stop()
 headers = {'Authorization': 'Bearer ' + token}
 base = os.environ.get('LIFEOS_API_URL', 'http://127.0.0.1:8010')
-view = st.sidebar.radio('資料', ['日記', 'Personal LifeOS', '技能樹 / 目標表', '照片附件', '討論摘要', '時間紀錄 / 規劃', '原始訊息 / 舊文件'])
 if view == 'Personal LifeOS':
     from personal_dashboard import render_personal
     render_personal(base, headers)

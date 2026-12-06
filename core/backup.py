@@ -22,6 +22,7 @@ def main():
     with target.open('xb') as output:
         subprocess.run(COMPOSE + ['pg_dump', '-U', 'lifeos_owner', '-d', 'lifeos', '-Fc'], stdout=output, check=True)
     photo_count = None
+    capture_counts = None
     if args.verify:
         name = 'lifeos_restore_' + uuid.uuid4().hex
         subprocess.run(COMPOSE + ['createdb', '-U', 'lifeos_owner', name], check=True)
@@ -42,10 +43,19 @@ def main():
                     raise RuntimeError('Restored photo original hash verification failed')
                 photo_count = count
                 print('Restored photo originals with verified SHA-256:', count)
+            has_capture = subprocess.check_output(COMPOSE + ['psql', '-U', 'lifeos_owner', '-d', name, '-Atc',
+                "SELECT to_regclass('public.capture_messages') IS NOT NULL;"], text=True).strip() == 't'
+            if has_capture:
+                tables = ('capture_messages', 'knowledge_records', 'capture_confirmations', 'capture_jobs')
+                query = 'SELECT ' + ','.join('(SELECT count(*) FROM ' + table + ')' for table in tables)
+                counts = subprocess.check_output(COMPOSE + ['psql', '-U', 'lifeos_owner', '-d', name, '-Atc', query], text=True).strip()
+                capture_counts = dict(zip(tables, map(int, counts.split('|'))))
+                print('Restored independent capture/knowledge counts:', capture_counts)
         finally:
             subprocess.run(COMPOSE + ['dropdb', '-U', 'lifeos_owner', name], check=True)
     target.with_suffix('.json').write_text(json.dumps({'sha256': hashlib.sha256(target.read_bytes()).hexdigest(),
-        'restore_verified': args.verify, 'verified_photo_count': photo_count}, indent=2), encoding='utf-8')
+        'restore_verified': args.verify, 'verified_photo_count': photo_count,
+        'verified_capture_counts': capture_counts}, indent=2), encoding='utf-8')
     print('Private backup:', target)
 
 

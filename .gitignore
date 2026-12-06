@@ -6,6 +6,8 @@
 !/docker-compose.yml
 !/manage.py
 !/setup_telegram.py
+!/setup_personal.py
+!/test_setup_personal.py
 !/setup_assistant.py
 !/archive_whatsapp.py
 !/lifeos_state.py

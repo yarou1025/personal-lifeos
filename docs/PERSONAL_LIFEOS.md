@@ -1,5 +1,18 @@
 # Personal LifeOS：新核心操作與實作狀態
 
+## 本機上線狀態與使用方式
+
+文字日記入口已正式切換至獨立 `telegram` 與 `knowledge` 服務，正式 schema 為 `0007`。同一 Bot 的 Hermes Telegram platform 已停用，舊 `assistant` 背景擷取已停止，WhatsApp 與資料 volume 保留。預設為自動模式，時區沿用既有 `Europe/Paris`，不是從 Telegram 推測。
+
+- 自動模式傳生活片段 → 選【僅記錄日記】【僅詢問 AI】【記錄並詢問 AI】【取消】。
+- `/diary` 後傳文字 → 原文先保存，回覆「已接收，待整理」並提供【查看日記原文】【撤銷這筆日記】。
+- `/log 內容` → 不改模式、單次保存日記。
+- `/ask` 或 `/q 內容` → 不自動寫日記；接收回覆及回答旁有【將我的原文新增為日記】，明確點擊後才保存使用者原文，不保存 AI 回答。
+- 補記請提供事件日期；「今天／昨天」以原訊息與當時時區解讀，不是處理時間。
+- 網頁預設進入「Personal LifeOS」，新日記在「原文時間軸」與「萃取檢查／搜尋」；舊資料仍在原分頁，不自動重複匯入。
+
+Bot 指令選單、`getMe`、私訊目的地與無 webhook 已驗證，polling heartbeat／Docker health 正常；啟用通知已獲 Telegram API 接受。使用者手機端實際傳送與點擊的最後驗收仍須由使用者完成，不以 mock 測試假稱實機驗收通過。新入口目前只支援文字，語音／照片會明確提示未保存；照片仍可使用網頁。
+
 ## 保存政策：不是「日記只保存 7 天」
 
 - 明確授權的日記原文：長期保存，先入庫，再呼叫本地模型。
@@ -14,7 +27,7 @@
 ## 架構與相容性
 
 ```text
-Telegram 獨立接收（選用，尚需正式切換驗證）
+Telegram 獨立接收（本機已切換，手機端操作待使用者驗收）
   → PostgreSQL 原文／模式／確認狀態
   → 持久工作佇列（交易寫入、來源去重、租約、最多 5 次）
   → 本地 Ollama
@@ -39,7 +52,8 @@ Streamlit → 原文／萃取檢查／分類日期修正／主題合併／關聯
 | `GET/PUT /settings` | 持久模式及 IANA 時區 |
 | `POST /capture` | 來源去重與原文先寫；不等待模型 |
 | `POST /confirm/{id}` | 操作者／聊天室／狀態／期限驗證與冪等確認 |
-| `GET /messages` | 原文與處理狀態 |
+| `GET /messages`、`GET /messages/{id}` | 原文、處理狀態與逐筆萃取 |
+| `POST /messages/{id}/journal` | 使用者明確確認後，把未到期的問答原文另存日記；冪等且不保存 AI 回答 |
 | `DELETE /messages/{id}` | 明確確認後刪除線上原文及衍生資料 |
 | `GET /records` | 文字、主題、事件日期／記錄日期查詢，日期終點不含 |
 | `PATCH /records/{id}` | 日期／分類修訂、樂觀鎖、回顧過期標記 |
@@ -66,7 +80,7 @@ docker compose -f core/compose.yml run --rm --no-deps schema python -m unittest 
 docker compose -f core/compose.yml run --rm --no-deps schema python test_database.py
 ```
 
-資料庫測試只建立／刪除隨機命名的暫存資料庫，不向正式資料庫加入虛構日記。正式遷移是 Alembic `0006`，禁止破壞性 downgrade。
+資料庫測試只建立／刪除隨機命名的暫存資料庫，不向正式資料庫加入虛構日記。正式遷移目前為 Alembic `0007`；`0006` 新增知識核心，`0007` 新增按鈕／來源綁定與失敗通知。禁止破壞性 downgrade。
 
 啟用 API／網頁／背景工作，但不啟動新 Telegram polling：
 
@@ -74,23 +88,23 @@ docker compose -f core/compose.yml run --rm --no-deps schema python test_databas
 docker compose -f core/compose.yml --profile personal up -d --build api dashboard knowledge
 ```
 
-網頁仍為 <http://127.0.0.1:8501>，輸入 API token 後選「Personal LifeOS」，再輸入允許的 Telegram 私訊 ID。既有日記、照片與技能／目標頁面維持可用。
+網頁仍為 <http://127.0.0.1:8501>，輸入 API token 後預設進入「Personal LifeOS」，私訊 ID 由本機設定預填。既有日記、照片與技能／目標頁面維持可用。
 
 `LIFEOS_PROCESS_MODEL` 預設 `qwen3:4b`，負責結構化整理；`LIFEOS_CHAT_MODEL` 可獨立配置，Compose 預設沿用 `qwen3.5-27b-lifeos` 問答。不下載模型，不啟用外部 API。`LIFEOS_OLLAMA_URL` 限制為本機／Compose Ollama 位址，不跟隨 HTTP redirect。生成的中文欄位使用 OpenCC `s2twp` 正規化，程式碼、網址、引文與原始來源不轉換。
 
 ## Telegram 切換閘門
 
-**不可讓 Hermes 與新服務同時 polling 同一個 Bot。新 `telegram` profile 預設關閉。**
+**不可讓 Hermes 與新服務同時 polling 同一個 Bot。新環境的 `telegram` profile 預設關閉；本機已明確啟用。**
 
-1. 保留私有設定與 PostgreSQL 備份。
-2. 在私有 Hermes `lifeos` profile 停用此 Telegram platform，重啟後確認停止 polling；不要停掉 WhatsApp 或刪除 volume。
-3. 將現有 Bot token 私下配置至 `core/.env` 的 `TELEGRAM_BOT_TOKEN`，核對 `LIFEOS_TELEGRAM_CHAT_ID`；不得貼到日誌或 Git。
-4. 停用舊 `assistant` 背景擷取，避免一般問答又被永久複製至舊資料表。
-5. `docker compose -f core/compose.yml --profile personal --profile telegram up -d --build knowledge telegram`。
-6. 由使用者實測 `/mode`、`/ask`、`/log`、混合確認、重複點擊、取消、模型停止及重啟。
-7. 若失敗，先 stop 新 `telegram`，再恢復 Hermes Telegram 設定。不要使用 `drop_pending_updates` 或 `down -v`。
+1. 保留私有設定與 PostgreSQL 備份，跑完隔離測試，先 build 新映像。
+2. `docker compose -f core/compose.yml run --rm --no-deps schema` 套用增量遷移。
+3. `python setup_personal.py` 預覽；`python setup_personal.py --apply` 在私有 Hermes backups 備份設定，再停用使用同一 token 的 Hermes platforms，將 token／允許 ID／既有時區私下配置至 `core/.env`。不輸出憑證，也不自行啟停服務。
+4. `docker compose -f core/compose.yml stop assistant`，再 `docker compose restart hermes`。確認有效設定中 Telegram 已停用，不要停掉 WhatsApp 或刪除 volume。
+5. `docker compose -f core/compose.yml --profile personal --profile telegram up -d api dashboard knowledge telegram`。
+6. 檢查 `telegram` health 與 `capture_bot_state.telegram_last_poll`；由使用者實測 `/mode`、`/ask`、`/log`、確認、重複點擊與取消。
+7. 回復時先停止新 `telegram`／`knowledge`，再 `python setup_personal.py --rollback <私有備份目錄>` 回復設定，重啟 Hermes／舊 assistant。schema 可保持新增表，不執行破壞性降版。不要使用 `drop_pending_updates` 或 `down -v`。
 
-新 Bot 保存 polling offset，DB 寫入具有來源冪等性。回覆傳送與 Telegram 無法做同一筆資料庫交易；若傳送成功後程序崩潰，可能重複回覆，但不會重複新增同一則日記。原始 Telegram 訊息若被刪除導致 reply 失敗，需在工作／服務檢查中處理，不承諾不漏送通知。平台本身也不永久保留未消費 updates，不能承諾無限期離線不漏收。
+新 Bot 保存 polling offset，DB 寫入具有來源冪等性。回覆傳送與 Telegram 無法做同一筆資料庫交易；若傳送成功後程序崩潰，可能重複回覆，但不會重複新增同一則日記。原始 Telegram 訊息若被刪除導致 reply 失敗，改為不帶 reply 傳送；確認／新增日記按鈕仍由後端綁定的來源 ID 驗證，不依賴可省略的 `reply_to_message`。長回覆依 UTF-16 上限分段，不靜默截斷。平台本身也不永久保留未消費 updates，不能承諾無限期離線不漏收。
 
 ## 排程、時間與檢索限制
 
@@ -104,9 +118,9 @@ docker compose -f core/compose.yml --profile personal up -d --build api dashboar
 ## 尚未完成的需求（不可宣稱全 Phase 驗收完成）
 
 - 新 Telegram 入口的獨立圖片／語音原檔接收、語音轉錄、連結擷取與原生看圖；目前不接受媒體時會明確提示未保存，不假稱成功。原照片網頁與舊 Hermes 功能仍可用。
-- Hermes 工具助理與新入口的安全整合、實際 Bot 切換與實機驗收。
+- Hermes 工具助理與新入口的安全整合、使用者手機端的最後實機驗收。Bot 服務切換與 polling／傳送 API 檢查已完成。
 - 已完成萃取的安全重新處理／候選比較；目前只有失敗工作重試，不覆寫人工修訂。
-- Telegram 寫入後的完整【查看／修改日期／修改分類】快捷按鈕；目前在網頁操作，Bot 提供 `/undo`。
+- Telegram【修改日期／修改分類】快捷按鈕；目前在網頁操作。已提供【查看日記原文】【撤銷這筆日記】與 `/undo`。
 - 獨立可編輯領域字典、主題別名、完整 tasks 與既有目標的新知識來源連結、生活實驗結果修訂歷史。
 - 確認過期的全面併發／故障注入驗收、語意模型實機品質測試、所有新路由 HTTP 端到端測試、備份到期自動清除與刪除要求重套工具。
 

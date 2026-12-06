@@ -34,6 +34,7 @@ class PhotoDashboardTests(unittest.TestCase):
         with patch('requests.get', side_effect=fake_get), patch('requests.post') as post:
             app = AppTest.from_file(str(Path(__file__).with_name('dashboard.py')), default_timeout=10).run()
             self.assertFalse(app.exception)
+            next(r for r in app.radio if r.label == '資料').set_value('日記')
             app.text_input[0].set_value('fictional-token').run()
             self.assertFalse(app.exception)
             next(c for c in app.checkbox if c.label == '顯示這篇日記的照片附件').check().run()

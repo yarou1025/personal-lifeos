@@ -4,9 +4,9 @@
 
 新增可靠文字接收、日記／問答分流、確認流程、有限重試、多筆知識萃取、日期與分類修訂、主題合併、證據回顧、可選語意搜尋、知識關聯及生活實驗。**問答原文暫存 7 天，可另保留一句話關注主題摘要；日記持久保存。**
 
-**此版本不是所有 Phase 已完成驗收，也未自動切換正式 Telegram。** 新問答暫時直接呼叫 Ollama；Hermes 工具整合、獨立媒體接收及實機切換等仍有缺口。詳見 [新核心操作與實作狀態](docs/PERSONAL_LIFEOS.md) 的完整功能／限制與 [架構稽核](docs/REBUILD.md)。需求來源為 [設計需求](LifeOS_design_requirements_zh-TW.md)。
+**本機已正式啟用 Telegram 文字日記入口，schema 為 `0007`；但不是所有 Phase 已完成驗收。** 傳生活片段會出現日記／問答選項，問答也可按【將我的原文新增為日記】。新入口直接呼叫本地 Ollama，同一 Bot 的 Hermes 收訊與舊 `assistant` 擷取已停用；Hermes 工具整合、媒體接收及使用者手機端最後驗收仍有缺口。詳見 [新核心操作與實作狀態](docs/PERSONAL_LIFEOS.md) 的完整功能／限制與 [架構稽核](docs/REBUILD.md)。需求來源為 [設計需求](LifeOS_design_requirements_zh-TW.md)。
 
-以下章節保留原有部署的操作方式；新資料在網頁「Personal LifeOS」頁面管理，舊資料不會自動轉成日記，也不套用新問答的 7 天清理政策。
+新日記在網頁預設的「Personal LifeOS」頁面管理，舊資料不會自動轉成日記，也不套用新問答的 7 天清理政策。下方 Hermes 語音、照片橋接與技能說明屬相容功能，不代表新 Bot 已支援；新入口目前只接收文字，照片可用網頁保存。
 
 **Git 只存放程式碼與通用設定。個人設定、憑證、對話、日記與資料庫不得提交。** 複製此公開儲存庫不會連線到原使用者的帳號或取得私人資料。
 
@@ -34,7 +34,7 @@ Start-Process http://127.0.0.1:8501
 
 首次安裝須先依 `core/.env.example` 建立私有 `core/.env`、設定三組獨立密鑰與來源路徑。已有資料庫時，不可只修改 `.env` 就當作完成密碼輪替。完整設定、匯入及備份流程見 [遷移與操作說明](docs/MIGRATION.md)。
 
-> 啟用選用的 `assistant` 服務後，每分鐘擷取指定 Telegram 私訊中 Hermes 已保存的使用者文字；對話安靜約 30 分鐘後，背景以本地模型分批整理摘要。這不是逐句即時日記，也不保證涵蓋媒體或未收到的訊息。已提供輕量技能／目標頁面；完整 Today、習慣、回顧與設定仍未實作。服務僅綁定本機，請勿直接公開到網際網路。
+> 舊部署可選用 `assistant` 服務，每分鐘擷取指定 Telegram 私訊中 Hermes 已保存的使用者文字；本機切換後已停止此服務，請勿與新入口同時啟用。對話安靜約 30 分鐘後，背景以本地模型分批整理摘要。這不是逐句即時日記，也不保證涵蓋媒體或未收到的訊息。已提供輕量技能／目標頁面；完整 Today、習慣、回顧與設定仍未實作。服務僅綁定本機，請勿直接公開到網際網路。
 
 ## 照片與本地看圖
 
@@ -65,8 +65,8 @@ Telegram 的 `life-assistant` 已加入特定照片保存橋接；目前仍依�
 原有服務：docker-compose.yml
 
 WhatsApp ────────────────> Hermes Gateway <──> Ollama 本地模型
-Telegram Bot ────────────>   │                 qwen3.5-27b-lifeos
-（已連線，收發待驗證）       │
+                            │                 qwen3.5-27b-lifeos
+（此 Bot 的 Hermes Telegram 已停用）
                             ├─> 私有 Hermes 對話紀錄（state.db）
                             │       │ 唯讀讀取 WhatsApp 使用者訊息
                             │       v
@@ -87,10 +87,13 @@ PostgreSQL 17 <──> FastAPI（Bearer token）<──> Streamlit 日記網頁
     ├─ 原始事件、日記、照片、技能／目標與關聯歷史
     └─ pg_dump 備份 + 暫存資料庫還原驗證
 
-選用 assistant worker：Hermes Telegram 已保存文字 → API 原始事件
-                                        └─> 本地 Ollama → 討論摘要
-Hermes life-assistant 技能 → 受限 CLI 橋接 → API 時間紀錄／技能／目標／來源關聯
-Telegram 照片快取 → 明確呼叫 photo_bridge → API／PostgreSQL 照片附件
+Telegram Bot → 獨立 telegram 服務 → PostgreSQL 原文／模式／確認按鈕
+                                 → knowledge worker → 本地 Ollama
+                                    ├─ 日記萃取（授權後才建立）
+                                    ├─ 短期問答＋另存日記按鈕
+                                    └─ 獨立關注摘要與證據回顧
+
+舊 assistant worker 已停止；Hermes 工具／照片橋接保留程式碼，但未接入新 Bot。
 ```
 
 ### 元件與整合狀態
@@ -101,10 +104,10 @@ Telegram 照片快取 → 明確呼叫 photo_bridge → API／PostgreSQL 照片�
 | WhatsApp 獨立封存 | 從 Hermes 已保存的訊息唯讀擷取原文，另存 SQLite 與 Markdown；不是直接攔截所有入站訊息 |
 | `lifeos_state.py` | 保存日記原文、每日狀態、待確認筆記與筆記全文搜尋；筆記整理與原文保存分開 |
 | PostgreSQL + Alembic | 新資料核心、結構遷移、原始來源保留；資料庫未對外開放連接埠 |
-| FastAPI | 認證後查詢／寫入事件與日記、修改日記並保留版本、JSON 匯出；執行帳號無刪除原始資料權限 |
+| FastAPI | 認證後管理日記、來源、修訂與匯出；新 capture 資料可明確刪除，舊 raw_events 仍無 runtime 刪除權限 |
 | Streamlit | 本地日記與歷史資料瀏覽、搜尋、修改及匯出 |
-| Telegram | 既有 Hermes LifeOS profile；新增 `life-assistant` 技能與 Core API CLI 橋接，需實際對話驗證工具操作 |
-| 選用 assistant worker | 每分鐘唯讀擷取單一允許私訊的已保存文字；本地模型在對話安靜後分批產生可追溯摘要，失敗保留待處理來源 |
+| Telegram | 本機已切換獨立入口：持久模式、日記／問答確認、問答另存日記、查看與撤銷；手機端最後驗收待使用者完成 |
+| knowledge worker／舊 assistant | 新知識 worker 已執行；舊 Hermes 擷取已停用，避免把問答永久複製到舊表 |
 | 語音 | 支援配置本地 faster-whisper 轉錄，明確選用 local，不自動轉送雲端；首次需下載模型，實際辨識需語音測試 |
 | 照片／看圖 | 本機照片保存、預覽、日期標記與日記連結；Telegram 工具操作與本地 native vision 需實際傳圖驗證 |
 | 網路／圖片生成 | 沿用已配置的搜尋後端；圖片生成仍需另配後端與費用確認 |
@@ -121,7 +124,8 @@ Telegram 照片快取 → 明確呼叫 photo_bridge → API／PostgreSQL 照片�
 | `archive_whatsapp.py` | 獨立 SQLite 訊息封存與原子 Markdown 匯出 | 是 |
 | `lifeos_state.py` | 日記原文、每日狀態、待確認筆記、筆記／全文搜尋 | 是 |
 | `core/` | PostgreSQL、Alembic、FastAPI、Streamlit、舊資料匯入與備份工具 | 程式公開；`.env` 不公開 |
-| `setup_telegram.py` | 從本機私有設定配置 Telegram gateway | 是；憑證不公開 |
+| `setup_telegram.py` | 從本機私有設定配置舊 Telegram gateway | 是；憑證不公開 |
+| `setup_personal.py` | 新 Bot 切換的設定預覽、私有備份、套用及回復；不輸出憑證 | 是；預設不套用 |
 | `setup_assistant.py` | 預覽／備份後套用助理技能、本地轉錄與背景擷取設定 | 是；預設不套用 |
 | `profile/` | 通用指令、設定與排程範本 | 是 |
 | `models/` | 模型定義，不含模型權重 | 是 |

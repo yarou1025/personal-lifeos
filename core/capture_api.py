@@ -22,8 +22,10 @@ def authorize(user_id, chat_id):
 
 def settings(conn, user_id, chat_id):
     authorize(user_id, chat_id)
-    conn.execute('INSERT INTO capture_settings(user_id,chat_id) VALUES (%s,%s) ON CONFLICT DO NOTHING',
-                 (user_id, chat_id))
+    zone = os.environ.get('LIFEOS_DEFAULT_TIMEZONE', 'Asia/Taipei')
+    ZoneInfo(zone)
+    conn.execute('INSERT INTO capture_settings(user_id,chat_id,timezone) VALUES (%s,%s,%s) ON CONFLICT DO NOTHING',
+                 (user_id, chat_id, zone))
     return conn.execute('SELECT * FROM capture_settings WHERE user_id=%s AND chat_id=%s',
                         (user_id, chat_id)).fetchone()
 
@@ -241,6 +243,43 @@ def delete_message(ident: uuid.UUID, value: OwnerAction):
         conn.execute('INSERT INTO capture_tombstones(id) VALUES (%s) ON CONFLICT DO NOTHING', (ident,))
         conn.execute('DELETE FROM capture_messages WHERE id=%s', (ident,))
     return {'ok': True, 'notice': '線上原文與衍生資料已刪除；既有備份依保留政策到期清除'}
+
+
+@router.get('/messages/{ident}')
+def message_detail(ident: uuid.UUID, user_id: int, chat_id: int):
+    authorize(user_id, chat_id)
+    with connect() as conn:
+        row = conn.execute('SELECT * FROM capture_messages WHERE id=%s AND user_id=%s AND chat_id=%s',
+                           (ident, user_id, chat_id)).fetchone()
+        if not row:
+            raise HTTPException(404, '找不到原始訊息')
+        rows = conn.execute('''SELECT id,content,source_excerpt,occurred_date,information_type,domains,topics
+            FROM knowledge_records WHERE message_id=%s ORDER BY ordinal''', (ident,)).fetchall()
+        return {'message': row, 'records': rows}
+
+
+@router.post('/messages/{ident}/journal')
+def save_as_journal(ident: uuid.UUID, value: OwnerAction):
+    """Explicitly save USER input from an ask/search; never save the AI answer."""
+    authorize(value.user_id, value.chat_id)
+    if not value.confirm:
+        raise HTTPException(400, '新增日記需要明確確認')
+    with connect() as conn:
+        row = conn.execute('''SELECT * FROM capture_messages WHERE id=%s AND user_id=%s AND chat_id=%s
+            FOR UPDATE''', (ident, value.user_id, value.chat_id)).fetchone()
+        if not row:
+            raise HTTPException(404, '找不到原始訊息')
+        if row['content'] is None or (not row['journal_authorized'] and row['expires_at'] is not None
+                                     and row['expires_at'] <= datetime.now(timezone.utc)):
+            raise HTTPException(410, '原文已到期，請重新傳送要記錄的內容')
+        if row['journal_authorized']:
+            return {'ok': True, 'already_saved': True}
+        if row['intent'] not in ('ask', 'search'):
+            raise HTTPException(409, '請使用原訊息的確認按鈕')
+        conn.execute('''UPDATE capture_messages SET journal_authorized=true,expires_at=NULL,
+            intent='both',status='pending' WHERE id=%s''', (ident,))
+        enqueue(conn, ident, 'journal')
+        return {'ok': True, 'already_saved': False}
 
 
 @router.get('/concerns')
