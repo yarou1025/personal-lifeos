@@ -28,7 +28,7 @@ Streamlit → 原文／萃取檢查／分類日期修正／主題合併／關聯
 
 保留舊 Hermes、WhatsApp、照片與技能／目標功能。**新核心問答目前直接使用 Ollama，尚未把 Hermes 的工具助理接入新 Bot。** 不會為了整合而把 Docker socket 或 owner 資料庫權限交給模型，也未引入 Pi 或多 Agent。
 
-新資料位於 `capture_*`、`knowledge_*` 等獨立表；舊資料透過舊頁面存取，不會無審核地轉成新知識或日記。保留 Compose 名稱 `lifeos-core` 與舊 project／volume 名稱，本機資料夾不必因 GitHub 更名搬動。
+新資料位於 `capture_*`、`knowledge_*` 等獨立表；舊資料透過舊頁面存取，不會無審核地轉成新知識或日記。保留 Compose 名稱 `lifeos-core` 與舊 project／volume 名稱。本機資料夾已改名為 `personal-lifeos`，原有 Ollama／Hermes／封存服務的 bind mount 已重新建立；此改名不會套用新資料庫遷移或切換 Telegram 接收入口。
 
 ## 新 API（均需原有 Bearer token）
 

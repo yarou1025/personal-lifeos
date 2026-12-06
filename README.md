@@ -1,6 +1,6 @@
 # Personal LifeOS：個人生活記錄與知識管理
 
-以 **Telegram、持久化資料庫與本地 Ollama**為新核心，保留既有 **Hermes、WhatsApp 封存、照片與技能／目標**功能。GitHub 專案改名為 `personal-lifeos`；本機路徑與 Docker project／volume 名稱維持不變，避免影響既有部署。
+以 **Telegram、持久化資料庫與本地 Ollama**為新核心，保留既有 **Hermes、WhatsApp 封存、照片與技能／目標**功能。GitHub 專案與本機資料夾均改名為 `personal-lifeos`；既有 Docker 掛載已更新，Docker project／volume 名稱維持不變，避免影響既有資料。
 
 新增可靠文字接收、日記／問答分流、確認流程、有限重試、多筆知識萃取、日期與分類修訂、主題合併、證據回顧、可選語意搜尋、知識關聯及生活實驗。**問答原文暫存 7 天，可另保留一句話關注主題摘要；日記持久保存。**
 
